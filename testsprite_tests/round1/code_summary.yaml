@@ -1,0 +1,105 @@
+version: "2"
+type: backend
+tech_stack:
+  - Python 3.11+
+  - FastAPI
+  - Pydantic v2
+  - Uvicorn
+  - pytest
+  - ruff
+features:
+  - name: Health check
+    description: Liveness probe that also exposes per-process idempotency/cache counters for observability during TestSprite runs.
+    files:
+      - app/main.py
+    endpoints:
+      - method: GET
+        path: /health
+        description: Returns service status, version, in-memory seen_count and cached_quotes counters.
+        auth_required: false
+        response_schema:
+          "200":
+            status: string
+            version: string
+            seen_count: integer
+            cached_quotes: integer
+    depends_on: []
+  - name: Snapshot estimate (pre-run quote)
+    description: Deterministic pre-run cost estimator. Returns a SnapshotEstimate whose credits/cost fields are the binding ceiling for any downstream run recorded under the same quote.
+    files:
+      - app/main.py
+      - src/estimator_pkg/estimator.py
+      - src/estimator_pkg/constants.py
+      - src/estimator_pkg/sale_usd.py
+      - src/estimator_pkg/schemas.py
+      - src/estimator_pkg/runtime_stats.py
+    endpoints:
+      - method: POST
+        path: /estimate
+        description: Compute a SnapshotEstimate for a target population size, channel mix, custom URL count, and tier name. Extra fields are rejected (extra=forbid). Unknown tier_name returns 400. Tier names are case-sensitive (Curious, Investigator, Researcher, Institutional).
+        auth_required: false
+        request_schema:
+          body:
+            target_population_size: "integer (1..100000, required)"
+            channels: "array of {slug: string, category: string | null} (default [])"
+            custom_url_count: "integer (0..1000, default 0)"
+            tier_name: "string (default 'Curious')"
+        response_schema:
+          "200":
+            credits: number
+            cost_usd: number
+            target_samples: integer
+            pipeline_seconds: number
+            per_agent: array
+            computed_at: string (ISO datetime)
+          "400":
+            detail: "Unknown tier_name"
+          "422":
+            detail: "Pydantic validation error (missing/out-of-range fields)"
+    depends_on:
+      - Snapshot runtime stats
+  - name: Run record (quote-ceiling enforcement)
+    description: Records a run's actual_credits against a previously quoted quote_credits. Enforces the three invariants — double-entry (billed + absorbed == actual), ceiling (billed <= quoted), and idempotency (same run_id is a no-op).
+    files:
+      - app/main.py
+      - src/estimator_pkg/billing.py
+      - src/estimator_pkg/schemas.py
+    endpoints:
+      - method: POST
+        path: /run/record
+        description: Apply quote-ceiling for a run_id. First call inserts and returns the RunHistoryEntry. Duplicate run_id returns inserted=false, entry=null. Negative credits or sale_usd_per_credit outside [0,10] are rejected by pydantic (422). Domain-level rejections (e.g. quote_credits == 0 with actual > 0) surface as 400.
+        auth_required: false
+        request_schema:
+          body:
+            run_id: "string (length 1..200, required)"
+            quote_credits: "number (>= 0, required)"
+            actual_credits: "number (>= 0, required)"
+            sale_usd_per_credit: "number (0..10, required)"
+        response_schema:
+          "200":
+            inserted: boolean
+            entry:
+              run_id: string
+              quoted_credits: number
+              actual_credits: number
+              billed_credits: number
+              platform_absorbed_credits: number
+              platform_absorbed_usd: number
+              enforced: boolean
+              sale_usd_per_credit: number
+          "400":
+            detail: "Invariant violation (e.g. negative inputs, malformed state)"
+          "422":
+            detail: "Pydantic validation error"
+    depends_on:
+      - Snapshot estimate (pre-run quote)
+known_limitations:
+  - issue: In-memory idempotency set and quote cache (no persistence)
+    location: app/main.py (_SEEN, _QUOTE_CACHE)
+    impact: Idempotency is per-process only; a server restart clears the seen set. Intentional for the demo — production hosts plug a DB-backed store here.
+  - issue: Quote and record are decoupled by run_id contract, not by server-side linkage
+    location: app/main.py
+    impact: A caller could pass a quote_credits to /run/record that was never produced by /estimate. The ceiling contract still holds on whatever quote is supplied; pairing the two sides is the caller's responsibility.
+  - issue: POST /reset exists but is intentionally hidden from the OpenAPI schema
+    location: app/main.py (include_in_schema=False)
+    impact: Test-only affordance for wiping _SEEN and _QUOTE_CACHE between runs. Not documented for external use.

@@ -1,0 +1,77 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "quote-ceiling-estimator"
+version = "0.1.0"
+description = "Quote-as-ceiling billing for AI agent APIs that charge by the step. Pre-estimate cost, enforce it as a hard ceiling, absorb overruns. Three CI-enforced invariants, ASC 606 compliant."
+readme = "README.md"
+requires-python = ">=3.11"
+license = { file = "LICENSE" }
+authors = [
+    { name = "Topher Ross", email = "biz@topherross.com" },
+]
+keywords = [
+    "billing",
+    "metered-billing",
+    "quote-ceiling",
+    "fastapi",
+    "pydantic",
+    "ai-agents",
+    "agent-billing",
+    "step-billing",
+    "asc606",
+    "idempotency",
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Financial and Insurance Industry",
+    "License :: OSI Approved :: Apache Software License",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Office/Business :: Financial",
+    "Topic :: Software Development :: Libraries :: Python Modules",
+]
+dependencies = [
+    "fastapi>=0.115",
+    "pydantic>=2.8",
+    "uvicorn[standard]>=0.30",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+    "pytest-asyncio>=0.23",
+    "httpx>=0.27",
+    "ruff>=0.6",
+]
+
+[project.urls]
+Homepage = "https://sentimentary.net"
+Repository = "https://github.com/thebizfixer/quote-ceiling-estimator"
+Documentation = "https://github.com/thebizfixer/quote-ceiling-estimator#readme"
+Issues = "https://github.com/thebizfixer/quote-ceiling-estimator/issues"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/estimator_pkg"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+addopts = "-v --strict-markers"
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+extend-exclude = ["testsprite_tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+ignore = ["E501"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["B"]

@@ -1,0 +1,52 @@
+[
+  {
+    "id": "TC001",
+    "title": "get_health_returns_service_status_and_counters",
+    "description": "Test GET /health returns 200 with JSON containing status, version, seen_count, and cached_quotes indicating service health."
+  },
+  {
+    "id": "TC002",
+    "title": "post_estimate_returns_snapshotestimate_for_valid_tier",
+    "description": "Test POST /estimate with valid tier_name and valid input returns 200 with SnapshotEstimate including credits, cost_usd, per_agent array, tier_at_quote, and computed_at timestamp."
+  },
+  {
+    "id": "TC003",
+    "title": "post_estimate_rejects_unknown_tier_with_400_and_known_tiers_header",
+    "description": "Test POST /estimate with unknown tier_name returns 400 with detail 'Unknown tier_name' and X-Known-Tiers header listing known tiers."
+  },
+  {
+    "id": "TC004",
+    "title": "post_estimate_rejects_extra_or_invalid_fields_with_422",
+    "description": "Test POST /estimate with extra or invalid fields returns 422 with pydantic validation error list."
+  },
+  {
+    "id": "TC005",
+    "title": "post_run_record_inserts_and_enforces_quote_ceiling_on_first_submission",
+    "description": "Test POST /run/record with valid run_id, quote_credits, actual_credits, and sale_usd_per_credit inserts a new run record enforcing billed_credits <= quoted_credits and returns 200 with inserted true and full entry details."
+  },
+  {
+    "id": "TC006",
+    "title": "post_run_record_allows_zero_quote_and_absorbs_actual_credits",
+    "description": "Test POST /run/record with quote_credits=0 and actual_credits>0 returns 200 with billed_credits=0, platform_absorbed_credits=actual_credits, and enforced true."
+  },
+  {
+    "id": "TC007",
+    "title": "post_run_record_is_idempotent_on_duplicate_run_id",
+    "description": "Test POST /run/record with the same run_id as a previous submission returns 200 with inserted false and entry null, ensuring idempotency."
+  },
+  {
+    "id": "TC008",
+    "title": "post_run_record_rejects_negative_credits_and_invalid_sale_usd_per_credit_with_422",
+    "description": "Test POST /run/record with negative quote_credits, actual_credits, or sale_usd_per_credit outside [0,10] returns 422 with pydantic validation error list."
+  },
+  {
+    "id": "TC009",
+    "title": "post_reset_clears_in_memory_state_and_returns_ok",
+    "description": "Test POST /reset clears the in-memory idempotency set and quote cache, returning 200 with JSON {\"status\":\"ok\"}."
+  },
+  {
+    "id": "TC010",
+    "title": "get_reset_method_not_allowed",
+    "description": "Test GET /reset returns 405 Method Not Allowed since reset is only exposed as POST and is hidden from public schema."
+  }
+]

@@ -1,0 +1,42 @@
+[
+  {
+    "id": "TC001",
+    "title": "get_health_returns_service_status_and_counters",
+    "description": "Test GET /health endpoint to verify it returns 200 status with service status, version, seen_count, and cached_quotes fields correctly reflecting the current in-memory state."
+  },
+  {
+    "id": "TC002",
+    "title": "post_estimate_returns_deterministic_snapshotestimate",
+    "description": "Test POST /estimate with valid input to ensure it returns a deterministic SnapshotEstimate including credits, cost_usd, target_samples, pipeline_seconds, per_agent array, and computed_at ISO datetime."
+  },
+  {
+    "id": "TC003",
+    "title": "post_estimate_rejects_unknown_tier_name",
+    "description": "Test POST /estimate with an unknown tier_name to verify it returns 400 with detail 'Unknown tier_name' indicating proper validation of tier names."
+  },
+  {
+    "id": "TC004",
+    "title": "post_estimate_rejects_invalid_or_missing_fields",
+    "description": "Test POST /estimate with missing or invalid fields (e.g., missing target_population_size) to confirm it returns 422 with Pydantic validation error details."
+  },
+  {
+    "id": "TC005",
+    "title": "post_run_record_inserts_new_run_and_enforces_invariants",
+    "description": "Test POST /run/record with valid run_id, quote_credits, actual_credits, and sale_usd_per_credit to verify it inserts a new run record, enforces billing invariants (billed + absorbed == actual, billed <= quoted), and returns inserted=true with the RunHistoryEntry."
+  },
+  {
+    "id": "TC006",
+    "title": "post_run_record_idempotent_on_duplicate_run_id",
+    "description": "Test POST /run/record with a duplicate run_id to verify it returns inserted=false and entry=null, ensuring idempotency for repeated submissions."
+  },
+  {
+    "id": "TC007",
+    "title": "post_run_record_rejects_negative_credits_and_invalid_sale_price",
+    "description": "Test POST /run/record with negative quote_credits or actual_credits or sale_usd_per_credit outside [0,10] to confirm it returns 422 with Pydantic validation error details."
+  },
+  {
+    "id": "TC008",
+    "title": "post_run_record_rejects_domain_invariant_violations",
+    "description": "Test POST /run/record with domain-level invariant violations such as quote_credits == 0 but actual_credits > 0 to verify it returns 400 with detail 'Invariant violation'."
+  }
+]

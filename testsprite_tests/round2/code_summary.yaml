@@ -1,0 +1,158 @@
+version: "2"
+type: backend
+tech_stack:
+  - Python 3.11+
+  - FastAPI
+  - Pydantic v2
+  - Uvicorn
+  - pytest
+  - ruff
+features:
+  - name: Health check
+    description: Liveness probe exposing per-process idempotency and quote-cache counters. Intended purely for observability during automated test runs.
+    files:
+      - app/main.py
+    endpoints:
+      - method: GET
+        path: /health
+        description: Returns service status, version, and the current in-memory seen_count and cached_quotes counters.
+        auth_required: false
+        response_schema:
+          "200":
+            status: string
+            version: string
+            seen_count: integer
+            cached_quotes: integer
+    depends_on: []
+  - name: Snapshot estimate (pre-run quote)
+    description: |
+      Deterministic pre-run cost estimator. Returns a SnapshotEstimate whose
+      `credits` and `cost_usd` fields are the binding ceiling for any downstream
+      run recorded under the same quote. There is NO top-level `target_samples`
+      field; per-agent sample targets live inside `per_agent[].target_size`.
+      The Curious, Investigator, Researcher, and Institutional tier names are
+      case-sensitive.
+    files:
+      - app/main.py
+      - src/estimator_pkg/estimator.py
+      - src/estimator_pkg/constants.py
+      - src/estimator_pkg/sale_usd.py
+      - src/estimator_pkg/schemas.py
+      - src/estimator_pkg/runtime_stats.py
+    endpoints:
+      - method: POST
+        path: /estimate
+        description: |
+          Compute a SnapshotEstimate for a target population size, channel mix,
+          custom URL count, and tier name. Extra fields produce 422
+          (`extra=forbid`). Unknown tier_name produces 400 with a stable
+          `detail = "Unknown tier_name"` string; the list of known tiers is
+          returned in the `X-Known-Tiers` response header (comma-separated)
+          so machine consumers can branch on the stable detail string.
+        auth_required: false
+        request_schema:
+          body:
+            target_population_size: "integer (required; 1..100000)"
+            channels: "array of {slug: string, category: string | null} (default [])"
+            custom_url_count: "integer (default 0; 0..1000)"
+            tier_name: "string (default 'Curious'; one of Curious, Investigator, Researcher, Institutional)"
+        response_schema:
+          "200":
+            version: "literal 'v1'"
+            credits: "number (>= 0) — the billing ceiling"
+            cost_usd: "number (>= 0) — subscriber-facing sales-price USD"
+            pipeline_seconds: "number (>= 0) — wall-clock estimate"
+            per_agent:
+              - agent_id: integer
+                channel: string
+                pipeline: "one of 'agent' | 'search_fetch' | 'curious_agent_fetch'"
+                target_size: "integer — per-agent target samples"
+                p50_seconds: "number (>= 0)"
+                credits: "number (>= 0)"
+            parallel_gather_priced_in: "boolean"
+            tier_at_quote: "string — frozen tier name at quote time"
+            stats_version: "string | null"
+            computed_at: "string (ISO-8601 datetime, UTC)"
+          "400":
+            detail: "'Unknown tier_name' (exact string) when tier_name is not one of the four configured tiers"
+            headers:
+              X-Known-Tiers: "comma-separated sorted list of tier names"
+          "422":
+            detail: "pydantic validation error list (missing/out-of-range/extra fields, non-JSON body)"
+    depends_on:
+      - Snapshot runtime stats
+  - name: Run record (quote-ceiling enforcement)
+    description: |
+      Records a run's `actual_credits` against a previously quoted
+      `quote_credits`. Enforces three invariants:
+        1. Double-entry: `billed_credits + platform_absorbed_credits == actual_credits`
+        2. Ceiling:      `billed_credits <= quoted_credits`
+        3. Idempotency:  second POST with the same `run_id` returns
+           `inserted=false, entry=null`.
+      A `quote_credits == 0` input is VALID and represents a zero ceiling —
+      in that case `billed=0` and all `actual_credits` accrue to
+      `platform_absorbed_credits`. This is NOT a domain violation; it is the
+      legitimate absorption path and returns 200.
+    files:
+      - app/main.py
+      - src/estimator_pkg/billing.py
+      - src/estimator_pkg/schemas.py
+    endpoints:
+      - method: POST
+        path: /run/record
+        description: |
+          Apply the quote ceiling for a run. The first POST for a given
+          `run_id` inserts and returns the full RunHistoryEntry. Duplicate
+          `run_id` returns `inserted=false, entry=null` (status 200). Pydantic
+          rejects negative numeric inputs and `sale_usd_per_credit` outside
+          `[0, 10]` with 422. `run_id` must be between 1 and 200 chars.
+        auth_required: false
+        request_schema:
+          body:
+            run_id: "string (required; 1..200 chars, idempotency key)"
+            quote_credits: "number (required; >= 0)"
+            actual_credits: "number (required; >= 0)"
+            sale_usd_per_credit: "number (required; 0..10)"
+        response_schema:
+          "200":
+            inserted: "boolean — true on first POST, false on duplicate run_id"
+            entry:
+              run_id: string
+              quoted_credits: "number (mirrors the quote_credits input, 4-decimal round)"
+              actual_credits: "number (4-decimal round)"
+              billed_credits: "number (== min(quote_credits, actual_credits))"
+              platform_absorbed_credits: "number (== max(0, actual - quote))"
+              platform_absorbed_usd: "number (== absorbed * sale_usd_per_credit, 4-decimal round)"
+              sale_basis_usd: "number (== billed * sale_usd_per_credit, 4-decimal round) — this is the sales-price USD actually billed to the subscriber; NOTE: the entry does NOT expose `sale_usd_per_credit` directly, only the derived sale_basis_usd and platform_absorbed_usd"
+              enforced: "boolean — true iff actual_credits > quoted_credits"
+              recorded_at: "string (ISO-8601 datetime)"
+          "422":
+            detail: "pydantic validation error (negative credits, sale_usd_per_credit out of [0,10], run_id length, extra fields)"
+    depends_on:
+      - Snapshot estimate (pre-run quote)
+  - name: Test-only state reset
+    description: Wipes the in-memory `_SEEN` idempotency set and `_QUOTE_CACHE`. Hidden from the OpenAPI schema.
+    files:
+      - app/main.py
+    endpoints:
+      - method: POST
+        path: /reset
+        description: Clear idempotency + quote caches between test cases. Returns `{"status":"ok"}`.
+        auth_required: false
+        response_schema:
+          "200":
+            status: "'ok'"
+    depends_on: []
+known_limitations:
+  - issue: In-memory idempotency set and quote cache (no persistence)
+    location: app/main.py (_SEEN, _QUOTE_CACHE)
+    impact: Idempotency is per-process only; a server restart clears the seen set. Intentional for the demo — production hosts plug a DB-backed store here.
+  - issue: Quote and record are decoupled by run_id contract, not by server-side linkage
+    location: app/main.py
+    impact: A caller could pass a quote_credits to /run/record that was never produced by /estimate. The ceiling contract still holds on whatever quote is supplied; pairing the two sides is the caller's responsibility.
+  - issue: POST /reset is intentionally hidden from the OpenAPI schema (include_in_schema=False) but returns 200 — tests should not assume 404
+    location: app/main.py
+    impact: Test harnesses can call /reset between cases to wipe state; do not treat its absence from /openapi.json as a missing endpoint.
+  - issue: Zero quote is valid and represents a zero ceiling (full absorption)
+    location: src/estimator_pkg/billing.py::apply_quote_ceiling
+    impact: POST /run/record with `quote_credits=0, actual_credits>0` returns 200 with `billed=0, absorbed=actual, enforced=true`. This is correct per the quote-ceiling contract and must NOT be tested as a 400.

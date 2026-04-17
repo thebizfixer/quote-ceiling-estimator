@@ -1,0 +1,19 @@
+{
+  "status": "commited",
+  "type": "backend",
+  "scope": "codebase",
+  "localEndpoint": "http://localhost:8000",
+  "backendAuthType": "public",
+  "executionArgs": {
+    "projectName": "quote-ceiling-estimator",
+    "projectPath": "e:\\Projects\\Sentimentary\\quote-ceiling-estimator",
+    "testIds": [],
+    "additionalInstruction": "Round 2 — retest after engineering fixes from Round 1. Contract reminders: (1) Response body on 400 for unknown tier is exactly {\"detail\": \"Unknown tier_name\"} and known tiers ship in the X-Known-Tiers response header (comma-separated). (2) RunHistoryEntry does NOT expose a `sale_usd_per_credit` field; derived values are `sale_basis_usd` and `platform_absorbed_usd`. (3) POST /run/record with quote_credits=0 and actual_credits>0 is a valid absorption (200 with billed=0, absorbed=actual, enforced=true) — NOT a 400. (4) Call POST /reset before each test to wipe _SEEN and _QUOTE_CACHE. (5) Tier names Curious/Investigator/Researcher/Institutional are case-sensitive.",
+    "serverMode": "development",
+    "envs": {
+      "API_KEY": "sk-user-WI-UR1fu_tih54XVm93gRie-74hFKDBwQOeS8ghOcQJ8BgJjzd8yvncl9fblle7TItsSGf2UG7YCMJ59B75_7ZrzEoAsgRHXbZYE6d04r1QLULwpwsn_u3lLJi2D52dTHok"
+    }
+  },
+  "serverPort": 61958,
+  "proxy": "http://d997c10f-78a0-4a48-8139-98a6f09697c3:ZHxspLVUJPvFIPwJgik92K7eHrkajMO9@tun.testsprite.com:8080"
+}

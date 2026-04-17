@@ -1,0 +1,26 @@
+quote-ceiling-estimator
+Copyright 2026 Topher Ross
+
+Originally developed for Sentimentary (https://sentimentary.net) by
+Topher Ross (https://topherross.com) — sentiment research in minutes,
+not weeks.
+
+This product includes software that implements the quote-as-ceiling
+billing pattern, extracted from Sentimentary's production codebase.
+The pattern enforces three CI-proven invariants for usage-metered
+AI agent APIs:
+
+  1. billed_credits + platform_absorbed_credits == actual_credits
+     (double-entry)
+  2. billed_credits <= quoted_credits
+     (ceiling; overruns platform-absorbed)
+  3. Idempotent on run_id
+     (retries can never double-bill)
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+See the LICENSE file for the full license text.
