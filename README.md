@@ -6,7 +6,7 @@
 [![TestSprite](https://img.shields.io/badge/tested_with-TestSprite-purple.svg)](https://www.testsprite.com/hackathon-s2)
 
 **Quote-as-ceiling billing for AI agent APIs that charge by the step.**
-Pre-estimate cost, enforce it as a hard ceiling, absorb overruns on the platform's balance sheet — not the subscriber's invoice.
+Pre-estimate the cost, treat the estimate as a hard maximum, and if a job overruns the estimate the platform eats the difference — the subscriber never sees it on their invoice.
 
 ---
 
@@ -26,6 +26,7 @@ It's a correctness guarantee for usage-metered APIs — not a suggestion, not a 
 - [When to use this](#when-to-use-this)
 - [Three-phase rollout](#three-phase-rollout)
 - [ASC 606 compliance](#asc-606-compliance)
+- [How this repo got built: the extraction + TestSprite loop](#how-this-repo-got-built-the-extraction--testsprite-loop)
 - [Use in your product](#use-in-your-product)
 - [Attribution](#attribution)
 
@@ -41,7 +42,9 @@ Every call to `apply_quote_ceiling` proves, in code:
 3. Idempotency       retries on the same run_id are a no-op
 ```
 
-These are asserted at runtime (not just in tests), so a bug in the billing slice crashes loud in CI instead of silently overcharging a subscriber. **43 tests** pass on every push; two full rounds of [TestSprite](https://www.testsprite.com) AI test generation explored the API surface for missed edge cases.
+In plain English: every credit is accounted for (nothing vanishes), the subscriber is never billed more than the quote, and if a retry or duplicate webhook fires the run is recorded exactly once.
+
+These are asserted at runtime (not just in tests), so a bug in the billing slice crashes loud in CI instead of silently overcharging a subscriber. **59 tests** pass on every push; two full rounds of [TestSprite](https://www.testsprite.com) AI test generation explored the API surface for missed edge cases.
 
 ## Quickstart
 
@@ -49,7 +52,7 @@ These are asserted at runtime (not just in tests), so a bug in the billing slice
 git clone https://github.com/thebizfixer/quote-ceiling-estimator.git
 cd quote-ceiling-estimator
 pip install -e ".[dev]"
-pytest                          # 43 passed
+pytest                          # 59 passed
 uvicorn app.main:app --reload   # http://127.0.0.1:8000/docs
 ```
 
@@ -82,8 +85,8 @@ flowchart LR
     Estimator -->|2. SnapshotEstimate<br/>credits = CEILING| Quote[(Persisted<br/>quote)]
     Quote -->|3. run_id, quote| Agent[AI agent API<br/>step-billed]
     Agent -->|4. actual_credits| Ceiling["billing.py<br/>apply_quote_ceiling"]
-    Ceiling -->|billed_credits<br/>≤ quoted_credits| Subscriber[(Invoice)]
-    Ceiling -->|platform_absorbed_credits<br/>overrun| Platform[(Platform<br/>balance sheet)]
+    Ceiling -->|"billed_credits<br/>≤ quoted_credits"| Subscriber[(Invoice)]
+    Ceiling -->|"platform_absorbed_credits<br/>(overrun)"| Platform[(Platform<br/>absorbs overrun)]
 ```
 
 **Modules:**
@@ -104,7 +107,7 @@ flowchart LR
 Ordered most-specific-first — if any of these sound like you, drop this module in:
 
 1. **AI agent APIs that charge by the step.** TinyFish, OpenAI Agents SDK, Anthropic tool use, Gemini function calls — any provider where you dispatch a job and pay for however many steps the model takes. You cannot give your user a predictable price without a ceiling on top.
-2. **Usage-metered SaaS.** Any product where a backend call fan-outs to an unbounded number of downstream billable units.
+2. **Usage-metered SaaS.** Any product where a single request from your user triggers a bunch of downstream calls you have to pay for — and the count isn't predictable in advance.
 3. **Per-run billing with SLA budgets.** Anywhere you've written "this run cost ~$X" in a product UI and don't want to be wrong.
 
 ## Three-phase rollout
@@ -119,7 +122,23 @@ The library ships **safe by default** (Phase 0, shadow mode) so you can flip it 
 
 ## ASC 606 compliance
 
-The absorbed overrun is a **platform obligation** at the moment it accrues. See [`docs/BILLING_CONTROLS.md`](docs/BILLING_CONTROLS.md) for the revenue-recognition memo: the pattern is consistent with variable-consideration constraint under ASC 606 (IFRS 15 for non-US readers) — the platform recognizes revenue at the lower of quote or actual and books the remainder as a cost of goods sold, not a contra-revenue adjustment.
+Absorbed overruns aren't "lost revenue" — they're a cost the platform takes on deliberately, so the subscriber gets a predictable bill. The library records them that way: the subscriber's payment is counted as revenue (at the **lower of quote or actual**), and any overrun is logged as a cost the platform paid to deliver the run. That lines up with the standard US revenue-recognition rule for usage-metered products (ASC 606, or IFRS 15 outside the US).
+
+The number your finance team actually needs — `platform_absorbed_usd` — is saved on every run, ready to reconcile. No scraping Stripe exports at quarter-end. Full memo: [`docs/BILLING_CONTROLS.md`](docs/BILLING_CONTROLS.md).
+
+## How this repo got built: the extraction + TestSprite loop
+
+This library is an **extraction** from a wired-up product ([Sentimentary](https://sentimentary.net)), not a clean-room implementation. That matters: the moment custom code leaves its home platform, the contracts that were implicit inside the monorepo become someone else's problem. Error strings that changed shape with every run. Schemas that were "understood" by the consumer. Edge cases that existed in production but were never tested because the platform never triggered them.
+
+**I ran [TestSprite](https://www.testsprite.com) post-extraction to find those gaps systematically.** Round 1 passed 3 of 8 AI-generated tests. The five failures told a story:
+
+- Two were **contract stability** issues — my `Unknown tier_name` error included the variable-order `Known tiers: [...]` list in the detail string, which no sane client could assert against. Moved the list to an `X-Known-Tiers` response header; the `detail` became `"Unknown tier_name"` (stable).
+- One was a **schema-doc bug** — my TestSprite code summary claimed `SnapshotEstimate.target_samples` existed; it doesn't (the real field is `per_agent[].target_size`). Correction shipped.
+- One was **semantic** — TestSprite inferred from my contract that `quote_credits == 0, actual_credits > 0` should return an error. It shouldn't — that's the platform absorbing 100% of the overrun, which is the **point** of the pattern. I hadn't documented the semantics anywhere, so the AI agent inferred incorrectly. Documentation fix; added explicit tests.
+
+Fixes shipped, Round 2 passed 10/10.
+
+**The unexpected upside:** the same process surfaced real gaps back in the source platform's production code — edge cases that had shipped because nothing in the existing test suite exercised them. Extraction + AI test generation turned out to be a way to **audit the source platform**, not just validate the extracted library. Those findings are now on the source platform's backport backlog.
 
 ## Use in your product
 
