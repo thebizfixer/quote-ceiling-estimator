@@ -123,14 +123,14 @@ The absorbed overrun is a **platform obligation** at the moment it accrues. See 
 
 ## Use in your product
 
-This library is extracted from the production billing path of [**Sentimentary**](https://sentimentary.net) — sentiment research in minutes, not months. If you're shipping an AI-agent product and need predictable subscriber billing, either:
+This library is extracted from the production billing path of [**Sentimentary**](https://sentimentary.net) — sentiment research in minutes, not weeks. If you're shipping an AI-agent product and need predictable subscriber billing, either:
 
 - **Lift the pattern** from this repo (Apache-2.0, commercial use OK, NOTICE attribution required), or
-- **Talk to us** at [sentimentary.net](https://sentimentary.net) — we built the full orchestrator (estimator, ceiling, accrual, investor reconciliation) and will help you ship yours.
+- **Talk to me** at [thebizfixer.com](https://thebizfixer.com) — I built the full orchestrator (estimator, ceiling, accrual, investor reconciliation) and will help you ship yours.
 
 ## Attribution
 
-Originally built for [Sentimentary](https://sentimentary.net) by [Topher Ross](https://topherross.com) — sentiment research in minutes, not months.
+Originally built for [Sentimentary](https://sentimentary.net) by [Topher Ross](https://topherross.com) — sentiment research in minutes, not weeks.
 
 Licensed under [Apache License 2.0](LICENSE). See [NOTICE](NOTICE).
 
