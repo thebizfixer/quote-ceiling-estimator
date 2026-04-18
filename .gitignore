@@ -68,3 +68,6 @@ Thumbs.db
 testsprite_tests/tmp/mcp.log
 testsprite_tests/tmp/raw_report.md
 testsprite_tests/tmp/test_results.json
+
+# TestSprite local runner config (contains API key + proxy credentials)
+testsprite_tests/tmp/config.json
